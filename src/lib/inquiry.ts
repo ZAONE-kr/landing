@@ -1,17 +1,8 @@
-/*
- * CONTACT 페이지의 문의 4종. 카드·폼(브라우저)과 접수 라우트 핸들러·알림 메일(서버)이 이 정의를 함께 쓰고, 입력 검사도
- * 양쪽이 같은 함수로 한다. 그래서 양쪽에서 쓸 수 있는 모듈(이메일 검사)만 불러온다.
- * 항목·필수 여부·여러 개 고르기는 기획 명세(Figma 1465:7619~7622)를, 라벨·안내 문구·배치는 1024 시안을 따른다.
- * 공급·사용 시안은 카드 선택 표시가 서로 바뀌어 있어서(공급 카드 시안 1465:5994에 사용 폼이 있다) 명세와 폼 내용으로
- * 짝지었다. 명세대로 모든 항목이 필수다. 고르는 칸의 가운뎃점은 시안 글자(・, 앞뒤가 넓다)를 따른다.
- */
-
 import { EMAIL_MESSAGE, isEmail } from "./email";
 
 export const INQUIRY_TYPES = ["supply", "project", "education", "use"] as const;
 export type InquiryType = (typeof INQUIRY_TYPES)[number];
 
-// 주소에 type이 없거나 모르는 값이면 첫 카드를 고른다.
 export const DEFAULT_INQUIRY_TYPE: InquiryType = "supply";
 
 export function parseInquiryType(value: unknown): InquiryType | null {
@@ -31,14 +22,12 @@ export type InquiryField =
       placeholder: string;
       inputType: "text" | "email" | "tel";
       autoComplete?: string;
-      // 입력값을 정해진 모양으로 바꾼다. 화면에서는 입력할 때마다, 서버에서는 접수할 때 부른다.
       format?: (value: string) => string;
     }
   | {
       kind: "textarea";
       name: TextFieldName;
       label: string;
-      // 메일 표의 라벨. 폼 라벨이 문장이라 짧게 줄인다.
       mailLabel: string;
       placeholder: string;
     }
@@ -51,17 +40,12 @@ export type InquiryField =
 
 export type InquiryForm = {
   type: InquiryType;
-  // 메일 제목·본문과 폼 제목(화면 읽기용)에 쓰는 이름.
   title: string;
-  // 카드 제목. 시안의 줄바꿈 위치대로 두 줄이다.
   cardTitle: readonly [string, string];
-  // 화면에 놓는 순서대로. 한 줄에 둘이면 데스크톱에서 나란히 놓는다.
   rows: readonly (readonly InquiryField[])[];
 };
 
-// 한 줄 입력칸의 최대 글자 수. 시안 입력칸 컴포넌트의 글자 수 표시(00 / 100)를 따른다. 표시는 숨겨 둔 상태라 그리지 않는다.
 export const TEXT_MAX_LENGTH = 100;
-// 여러 줄 입력칸의 최대 글자 수(시안 00 / 500).
 export const LONG_TEXT_MAX_LENGTH = 500;
 
 const ORGANIZATION = {
@@ -99,7 +83,6 @@ const EMAIL = {
   autoComplete: "email",
 } as const satisfies InquiryField;
 
-// 숫자만 받고 하이픈은 자동으로 넣는다(사용자 요청, 2026-10-19).
 const PHONE = {
   kind: "text",
   name: "phone",
@@ -110,15 +93,6 @@ const PHONE = {
   format: formatPhoneNumber,
 } as const satisfies InquiryField;
 
-/*
- * 전화번호에 하이픈을 넣는다. 숫자만 남기고(다른 글자는 지운다) 한국 번호 모양대로 나눈다. 입력하는 중에도 부르므로
- * 덜 쓴 번호는 쓴 만큼만 나눈다(010-12, 010-123-4 …). 끝에 하이픈을 남기지 않아 지우기(Backspace)가 걸리지 않는다.
- * - 02(서울): 2-3-4, 다 쓰면(10자리) 2-4-4
- * - 050x(안심번호): 4-3-4, 다 쓰면(12자리) 4-4-4
- * - 1588 같은 대표번호(1로 시작): 4-4
- * - 그 밖(010·031·070 등): 3-3-4, 다 쓰면(11자리) 3-4-4
- * 브라우저 자동 완성이 넣는 국가번호(+82 10-…, +82 (0)10-…)는 0으로 바꾼다. 최대 자릿수를 넘는 숫자는 버린다.
- */
 export function formatPhoneNumber(value: string): string {
   let digits = value.replace(/\D/g, "");
   if (value.trim().startsWith("+82")) digits = `0${digits.slice(2).replace(/^0/, "")}`;
@@ -275,10 +249,6 @@ export const REQUIRED_MESSAGE = "필수 입력 항목입니다.";
 const CHOICE_REQUIRED_MESSAGE = "하나 이상 골라주세요.";
 const PHONE_MESSAGE = "전화번호를 확인해주세요. 예) 010-1234-5678";
 
-/*
- * 전화번호 숫자. 0으로 시작하는 10~11자리(010·031·070 등, 02는 9~10자리, 050x 안심번호는 11~12자리)와
- * 15xx·16xx·18xx 같은 8자리 대표번호.
- */
 const PHONE_DIGITS = /^(?:02\d{7,8}|050\d{8,9}|0[1-9]\d{8,9}|1[5-9]\d{6})$/;
 
 export function checkField(field: InquiryField, values: InquiryValues): string | null {
@@ -303,22 +273,18 @@ export function validateInquiry(type: InquiryType, values: InquiryValues): Inqui
   return errors;
 }
 
-// 접수 라우트 핸들러가 받는 본문(브라우저가 보낸다).
 export type InquiryRequest = {
   type: InquiryType;
   values: InquiryValues;
   consent: true;
-  // 사람 눈에 안 보이는 칸. 채워져 있으면 자동 입력 프로그램으로 보고 조용히 버린다.
   website?: string;
 };
 
 export type Inquiry = { type: InquiryType; values: InquiryValues };
 
-// 보이지 않는 서식 문자(너비 없는 공백 등)와 줄바꿈·탭을 뺀 제어 문자. 붙여 넣을 때 섞여 들어온다.
 const INVISIBLE = /[\p{Cf}\p{Cc}]/gu;
 const INVISIBLE_EXCEPT_NEWLINE = /(?![\n\t])[\p{Cf}\p{Cc}]/gu;
 
-// 한 줄 칸은 줄바꿈도 공백으로 바꾼다(메일 제목에 들어가는 칸도 있다).
 function cleanText(value: string, multiline: boolean): string {
   const normalized = value.normalize("NFC").replace(/\r\n?/g, "\n");
   return multiline
@@ -326,10 +292,6 @@ function cleanText(value: string, multiline: boolean): string {
     : normalized.replace(/\s+/g, " ").replace(INVISIBLE, "").trim();
 }
 
-/*
- * 받은 본문을 다시 검사한다. 누구나 브라우저를 거치지 않고 보낼 수 있으니 화면 검사와 같은 규칙을 서버에서도 건다.
- * 선택한 문의의 칸만 남기고, 고르는 칸은 정해진 보기만 순서대로 남긴다. 모양이 맞지 않으면 null이다.
- */
 export function parseInquiryRequest(body: unknown): { inquiry: Inquiry; isBot: boolean } | null {
   if (typeof body !== "object" || body === null) return null;
   const { type: rawType, values: rawValues, consent, website } = body as Record<string, unknown>;
